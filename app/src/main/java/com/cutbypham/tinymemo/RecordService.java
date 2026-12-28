@@ -33,8 +33,47 @@ public class RecordService extends Service {
     public static final String ACTION_TOGGLE = "com.cutbypham.tinymemo.ACTION_TOGGLE";
     public static final String EXTRA_VIBRATE = "vibrate";
 
+    public static final String PREFS_NAME = "tiny_memo_prefs";
+    public static final String PREF_AUDIO_SOURCE = "audio_source";
+
+    public static final int SOURCE_MIC = MediaRecorder.AudioSource.MIC;
+    public static final int SOURCE_CAMCORDER = MediaRecorder.AudioSource.CAMCORDER;
+    public static final int SOURCE_UNPROCESSED = MediaRecorder.AudioSource.UNPROCESSED;
+
     private static final String CHANNEL_ID = "tiny_memo_recording";
     private static final int NOTIFICATION_ID = 1001;
+
+    public static int getSelectedSource(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(PREF_AUDIO_SOURCE, SOURCE_UNPROCESSED);
+    }
+
+    public static void setSelectedSource(Context context, int source) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(PREF_AUDIO_SOURCE, source)
+                .apply();
+    }
+
+    public static String sourceLabel(int source) {
+        if (source == SOURCE_UNPROCESSED) {
+            return "RAW";
+        }
+        if (source == SOURCE_CAMCORDER) {
+            return "CAM";
+        }
+        return "MIC";
+    }
+
+    public static String sourceDisplayName(int source) {
+        if (source == SOURCE_UNPROCESSED) {
+            return "UNPROCESSED";
+        }
+        if (source == SOURCE_CAMCORDER) {
+            return "CAMCORDER";
+        }
+        return "MIC";
+    }
 
     public interface StateListener {
         void onState(int state, long elapsedMs, float amplitude, String fileName);
@@ -177,28 +216,56 @@ public class RecordService extends Service {
         tmpFile = pair[0];
         finalFile = pair[1];
 
+        int source = getSelectedSource(this);
         try {
             MediaRecorder rec = createRecorder();
-            rec.setAudioSource(MediaRecorder.AudioSource.MIC);
+            rec.setAudioSource(source);
             rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
             rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
             rec.setAudioChannels(1);
-            rec.setAudioSamplingRate(16000);
-            rec.setAudioEncodingBitRate(48000);
+            rec.setAudioSamplingRate(48000);
+            rec.setAudioEncodingBitRate(96000);
             rec.setOutputFile(tmpFile.getAbsolutePath());
             rec.prepare();
             rec.start();
             recorder = rec;
         } catch (Exception e) {
             releaseRecorder();
-            if (tmpFile != null) {
-                tmpFile.delete();
+            if (source != SOURCE_MIC) {
+                try {
+                    MediaRecorder fallback = createRecorder();
+                    fallback.setAudioSource(SOURCE_MIC);
+                    fallback.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+                    fallback.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+                    fallback.setAudioChannels(1);
+                    fallback.setAudioSamplingRate(48000);
+                    fallback.setAudioEncodingBitRate(96000);
+                    fallback.setOutputFile(tmpFile.getAbsolutePath());
+                    fallback.prepare();
+                    fallback.start();
+                    recorder = fallback;
+                    source = SOURCE_MIC;
+                } catch (Exception ignored) {
+                    releaseRecorder();
+                    if (tmpFile != null) {
+                        tmpFile.delete();
+                    }
+                    tmpFile = null;
+                    finalFile = null;
+                    publishState(STATE_IDLE, 0L, 0f, null);
+                    stopSelf();
+                    return;
+                }
+            } else {
+                if (tmpFile != null) {
+                    tmpFile.delete();
+                }
+                tmpFile = null;
+                finalFile = null;
+                publishState(STATE_IDLE, 0L, 0f, null);
+                stopSelf();
+                return;
             }
-            tmpFile = null;
-            finalFile = null;
-            publishState(STATE_IDLE, 0L, 0f, null);
-            stopSelf();
-            return;
         }
 
         acquireWakeLock();
