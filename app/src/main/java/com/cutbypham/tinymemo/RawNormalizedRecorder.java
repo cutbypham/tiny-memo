@@ -25,13 +25,14 @@ public final class RawNormalizedRecorder {
     private static final int AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT;
     private static final int BIT_RATE = 192000;
 
-    // Auto-calibrate once during the first ~1.5s of speech, then lock gain for consistent volume.
+    // Auto-calibrate once during the first ~0.75s of speech, then lock gain for consistent volume.
+    // Measured vivo V2116 raw UNPROCESSED peaks around -37 dBFS (needs up to +32 dB).
     private static final float MIN_GAIN = 1.0f;
-    private static final float MAX_GAIN = 8.0f;        // up to ~+18 dB for quiet UNPROCESSED mics
-    private static final float START_GAIN = 4.0f;      // start at +12 dB
-    private static final float TARGET_RMS = 0.22f;     // ~-13 dBFS fuller voice target
-    private static final float SPEECH_RMS_GATE = 0.012f; // ignore quiet room noise
-    private static final int CALIBRATION_CHUNKS = 70;    // ~1.5s of speech at 21.3ms/chunk
+    private static final float MAX_GAIN = 40.0f;       // up to +32 dB for very quiet UNPROCESSED mics
+    private static final float START_GAIN = 16.0f;     // start at +24 dB so short clips are audible right away
+    private static final float TARGET_RMS = 0.16f;     // ~-16 dBFS natural speech target
+    private static final float SPEECH_RMS_GATE = 0.0008f; // ~-62 dBFS so quiet raw mics still trigger calibration
+    private static final int CALIBRATION_CHUNKS = 35;  // ~0.75s of speech at 21.3ms/chunk
 
     private float currentGain = START_GAIN;
     private int speechChunksSeen = 0;
@@ -153,7 +154,7 @@ public final class RawNormalizedRecorder {
                         speechChunksSeen++;
                         if (speechChunksSeen >= CALIBRATION_CHUNKS) {
                             float avgRms = (float) (calibrationRmsSum / speechChunksSeen);
-                            currentGain = clampGain(TARGET_RMS / Math.max(avgRms, 0.005f));
+                            currentGain = clampGain(TARGET_RMS / Math.max(avgRms, 0.0005f));
                             gainLocked = true;
                         }
                     }
