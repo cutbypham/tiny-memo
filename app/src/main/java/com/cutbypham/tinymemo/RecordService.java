@@ -92,6 +92,7 @@ public class RecordService extends Service {
     private static final CopyOnWriteArraySet<SavedListener> savedListeners = new CopyOnWriteArraySet<>();
 
     private MediaRecorder recorder;
+    private RawNormalizedRecorder rawRecorder;
     private File tmpFile;
     private File finalFile;
     private PowerManager.WakeLock wakeLock;
@@ -106,7 +107,9 @@ public class RecordService extends Service {
             if (currentState == STATE_RECORDING) {
                 float amp = 0f;
                 try {
-                    if (recorder != null) {
+                    if (rawRecorder != null) {
+                        amp = rawRecorder.getLatestAmplitude();
+                    } else if (recorder != null) {
                         amp = Math.max(0f, Math.min(1f, recorder.getMaxAmplitude() / 32767f));
                     }
                 } catch (Exception ignored) {
@@ -217,46 +220,34 @@ public class RecordService extends Service {
         finalFile = pair[1];
 
         int source = getSelectedSource(this);
-        try {
-            MediaRecorder rec = createRecorder();
-            rec.setAudioSource(source);
-            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-            rec.setAudioChannels(1);
-            rec.setAudioSamplingRate(48000);
-            rec.setAudioEncodingBitRate(96000);
-            rec.setOutputFile(tmpFile.getAbsolutePath());
-            rec.prepare();
-            rec.start();
-            recorder = rec;
-        } catch (Exception e) {
-            releaseRecorder();
-            if (source != SOURCE_MIC) {
-                try {
-                    MediaRecorder fallback = createRecorder();
-                    fallback.setAudioSource(SOURCE_MIC);
-                    fallback.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-                    fallback.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-                    fallback.setAudioChannels(1);
-                    fallback.setAudioSamplingRate(48000);
-                    fallback.setAudioEncodingBitRate(96000);
-                    fallback.setOutputFile(tmpFile.getAbsolutePath());
-                    fallback.prepare();
-                    fallback.start();
-                    recorder = fallback;
-                    source = SOURCE_MIC;
-                } catch (Exception ignored) {
-                    releaseRecorder();
-                    if (tmpFile != null) {
-                        tmpFile.delete();
-                    }
-                    tmpFile = null;
-                    finalFile = null;
-                    publishState(STATE_IDLE, 0L, 0f, null);
-                    stopSelf();
-                    return;
-                }
-            } else {
+        boolean started = false;
+        if (source == SOURCE_UNPROCESSED) {
+            try {
+                RawNormalizedRecorder raw = new RawNormalizedRecorder(tmpFile);
+                raw.start();
+                rawRecorder = raw;
+                started = true;
+            } catch (Exception e) {
+                rawRecorder = null;
+                // Fall back to MediaRecorder MIC if UNPROCESSED AudioRecord is unsupported
+                source = SOURCE_MIC;
+            }
+        }
+        if (!started) {
+            try {
+                MediaRecorder rec = createRecorder();
+                rec.setAudioSource(source);
+                rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+                rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+                rec.setAudioChannels(1);
+                rec.setAudioSamplingRate(48000);
+                rec.setAudioEncodingBitRate(96000);
+                rec.setOutputFile(tmpFile.getAbsolutePath());
+                rec.prepare();
+                rec.start();
+                recorder = rec;
+            } catch (Exception e) {
+                releaseRecorder();
                 if (tmpFile != null) {
                     tmpFile.delete();
                 }
@@ -282,12 +273,16 @@ public class RecordService extends Service {
     }
 
     private void pauseRecording() {
-        try {
-            if (recorder != null) {
-                recorder.pause();
+        if (rawRecorder != null) {
+            rawRecorder.setPaused(true);
+        } else {
+            try {
+                if (recorder != null) {
+                    recorder.pause();
+                }
+            } catch (Exception ignored) {
+                return;
             }
-        } catch (Exception ignored) {
-            return;
         }
         accumulatedMs += (SystemClock.elapsedRealtime() - startElapsedRealtime);
         currentState = STATE_PAUSED;
@@ -298,12 +293,16 @@ public class RecordService extends Service {
     }
 
     private void resumeRecording() {
-        try {
-            if (recorder != null) {
-                recorder.resume();
+        if (rawRecorder != null) {
+            rawRecorder.setPaused(false);
+        } else {
+            try {
+                if (recorder != null) {
+                    recorder.resume();
+                }
+            } catch (Exception ignored) {
+                return;
             }
-        } catch (Exception ignored) {
-            return;
         }
         acquireWakeLock();
         startElapsedRealtime = SystemClock.elapsedRealtime();
@@ -315,13 +314,18 @@ public class RecordService extends Service {
 
     private void stopRecording(boolean vibrate) {
         handler.removeCallbacks(tickRunnable);
-        try {
-            if (recorder != null) {
-                recorder.stop();
+        if (rawRecorder != null) {
+            rawRecorder.stop();
+            rawRecorder = null;
+        } else {
+            try {
+                if (recorder != null) {
+                    recorder.stop();
+                }
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
+            releaseRecorder();
         }
-        releaseRecorder();
         releaseWakeLock();
 
         File saved = (tmpFile != null && finalFile != null)
