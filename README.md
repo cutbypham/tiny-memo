@@ -3,7 +3,7 @@
 Ultra-tiny, pure OLED black Android voice memo recorder built for Syncthing & AI note workflows.
 
 <p align="center">
-  <img src="assets/screenshot.png" alt="tiny-memo screenshot" width="280" />
+  <img src="assets/screenshot.jpg" alt="tiny-memo screenshot" width="280" />
 </p>
 
 ## Features (v0.2.4)
