@@ -19,7 +19,7 @@ import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.ListView;
-import android.widget.ProgressBar;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -55,12 +55,15 @@ public class MainActivity extends Activity {
 
     private MediaPlayer player;
     private String playingPath;
+    private boolean isSeeking = false;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable playbackTick = new Runnable() {
         @Override
         public void run() {
-            if (player != null && player.isPlaying()) {
+            if (player != null && player.isPlaying() && !isSeeking) {
                 adapter.notifyDataSetChanged();
+            }
+            if (player != null && player.isPlaying()) {
                 uiHandler.postDelayed(this, 200L);
             }
         }
@@ -521,7 +524,7 @@ public class MainActivity extends Activity {
             TextView tvName = view.findViewById(R.id.tvMemoName);
             TextView tvMeta = view.findViewById(R.id.tvMemoMeta);
             TextView tvPlay = view.findViewById(R.id.tvPlay);
-            ProgressBar progress = view.findViewById(R.id.playProgress);
+            SeekBar seekBar = view.findViewById(R.id.playSeekBar);
 
             tvName.setText(memo.name);
             boolean isSelected = selectMode && selectedPaths.contains(memo.file.getAbsolutePath());
@@ -530,7 +533,7 @@ public class MainActivity extends Activity {
             if (selectMode) {
                 tvMeta.setText(MemoStorage.formatDuration(memo.durationMs) + " · "
                         + MemoStorage.formatSize(memo.sizeBytes));
-                progress.setVisibility(View.GONE);
+                seekBar.setVisibility(View.GONE);
                 tvPlay.setText(isSelected ? "✓" : "");
                 tvPlay.setTextColor(isSelected ? 0xFFE5484D : 0xFF8A8A8A);
                 tvPlay.setOnClickListener(v -> toggleSelection(memo));
@@ -547,14 +550,45 @@ public class MainActivity extends Activity {
                 tvMeta.setText(MemoStorage.formatDuration(cur) + " / "
                         + MemoStorage.formatDuration(dur) + " · "
                         + MemoStorage.formatSize(memo.sizeBytes));
-                progress.setVisibility(View.VISIBLE);
-                progress.setMax((int) dur);
-                progress.setProgress((int) cur);
+                seekBar.setVisibility(View.VISIBLE);
+                seekBar.setOnSeekBarChangeListener(null);
+                seekBar.setMax((int) dur);
+                if (!isSeeking) {
+                    seekBar.setProgress((int) cur);
+                }
+                final long totalDur = dur;
+                seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                    @Override
+                    public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                        if (fromUser) {
+                            tvMeta.setText(MemoStorage.formatDuration(progress) + " / "
+                                    + MemoStorage.formatDuration(totalDur) + " · "
+                                    + MemoStorage.formatSize(memo.sizeBytes));
+                        }
+                    }
+
+                    @Override
+                    public void onStartTrackingTouch(SeekBar bar) {
+                        isSeeking = true;
+                    }
+
+                    @Override
+                    public void onStopTrackingTouch(SeekBar bar) {
+                        isSeeking = false;
+                        if (player != null) {
+                            try {
+                                player.seekTo(bar.getProgress());
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
+                });
                 tvPlay.setText(isPlaying ? "II" : "▶");
             } else {
                 tvMeta.setText(MemoStorage.formatDuration(memo.durationMs) + " · "
                         + MemoStorage.formatSize(memo.sizeBytes));
-                progress.setVisibility(View.GONE);
+                seekBar.setOnSeekBarChangeListener(null);
+                seekBar.setVisibility(View.GONE);
                 tvPlay.setText("▶");
             }
 
