@@ -213,7 +213,7 @@ public class RecordService extends Service {
                 rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
                 rec.setAudioChannels(1);
                 rec.setAudioSamplingRate(48000);
-                rec.setAudioEncodingBitRate(96000);
+                rec.setAudioEncodingBitRate(192000);
                 rec.setOutputFile(tmpFile.getAbsolutePath());
                 rec.prepare();
                 rec.start();

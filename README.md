@@ -2,11 +2,12 @@
 
 Ultra-tiny, pure OLED black Android voice memo recorder built for Syncthing & AI note workflows.
 
-## Features (v0.1.0)
+## Features (v0.1.6)
 - **Zero external dependencies** (pure Java + Android framework APIs, R8 minified)
 - **Pure OLED black UI** (`#000000` background)
 - **Screen-off recording:** Microphone Foreground Service + `PARTIAL_WAKE_LOCK` + notification with Pause/Resume & Stop
-- **Syncthing-friendly storage:** Saves AAC-LC `.m4a` (mono, 16 kHz / 48 kbps, ~21 MB/hr) to `Documents/tiny-memo/` with `.nomedia`
+- **Studio-clean default audio:** `UNPROCESSED` mic with one-time speech auto-calibration (locked gain for zero dips/pumping) + soft-knee limiter, encoded at **48 kHz / 192 kbps** mono AAC-LC `.m4a` (~86 MB/hr — matches video timelines)
+- **Syncthing-friendly storage:** Saves to `Documents/tiny-memo/` with `.nomedia`
 - **Atomic writes:** Records to `.tmp` and renames to `.m4a` on stop so Syncthing never grabs a partial file
 - **Quick triggers:**
   - `Quick Record` launcher shortcut / `QuickRecordActivity`

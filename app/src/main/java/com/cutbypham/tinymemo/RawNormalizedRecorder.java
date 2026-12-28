@@ -23,13 +23,13 @@ public final class RawNormalizedRecorder {
     private static final int SAMPLE_RATE = 48000;
     private static final int CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO;
     private static final int AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT;
-    private static final int BIT_RATE = 96000;
+    private static final int BIT_RATE = 192000;
 
     // Auto-calibrate once during the first ~1.5s of speech, then lock gain for consistent volume.
     private static final float MIN_GAIN = 1.0f;
-    private static final float MAX_GAIN = 5.6f;
-    private static final float START_GAIN = 3.0f;
-    private static final float TARGET_RMS = 0.14f;       // ~-17 dBFS natural speech target
+    private static final float MAX_GAIN = 8.0f;        // up to ~+18 dB for quiet UNPROCESSED mics
+    private static final float START_GAIN = 4.0f;      // start at +12 dB
+    private static final float TARGET_RMS = 0.22f;     // ~-13 dBFS fuller voice target
     private static final float SPEECH_RMS_GATE = 0.012f; // ignore quiet room noise
     private static final int CALIBRATION_CHUNKS = 70;    // ~1.5s of speech at 21.3ms/chunk
 
