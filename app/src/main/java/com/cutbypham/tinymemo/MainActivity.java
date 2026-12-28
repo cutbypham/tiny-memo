@@ -24,7 +24,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class MainActivity extends Activity {
 
@@ -32,6 +34,11 @@ public class MainActivity extends Activity {
     private static final int REQ_PERMISSIONS = 101;
 
     private TextView btnBattery;
+    private View selectBar;
+    private TextView tvSelectCount;
+    private TextView btnSelectAll;
+    private TextView btnDeleteSelected;
+    private TextView btnCancelSelect;
     private View livePanel;
     private View recDot;
     private TextView tvRecStatus;
@@ -42,6 +49,8 @@ public class MainActivity extends Activity {
     private View recIcon;
 
     private final List<MemoItem> memos = new ArrayList<>();
+    private final Set<String> selectedPaths = new HashSet<>();
+    private boolean selectMode = false;
     private MemoAdapter adapter;
 
     private MediaPlayer player;
@@ -76,6 +85,11 @@ public class MainActivity extends Activity {
 
         TextView tvPath = findViewById(R.id.tvPath);
         btnBattery = findViewById(R.id.btnBattery);
+        selectBar = findViewById(R.id.selectBar);
+        tvSelectCount = findViewById(R.id.tvSelectCount);
+        btnSelectAll = findViewById(R.id.btnSelectAll);
+        btnDeleteSelected = findViewById(R.id.btnDeleteSelected);
+        btnCancelSelect = findViewById(R.id.btnCancelSelect);
         livePanel = findViewById(R.id.livePanel);
         recDot = findViewById(R.id.recDot);
         tvRecStatus = findViewById(R.id.tvRecStatus);
@@ -94,13 +108,22 @@ public class MainActivity extends Activity {
 
         listView.setOnItemClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < memos.size()) {
-                togglePlay(memos.get(position));
+                MemoItem item = memos.get(position);
+                if (selectMode) {
+                    toggleSelection(item);
+                } else {
+                    togglePlay(item);
+                }
             }
         });
 
         listView.setOnItemLongClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < memos.size()) {
-                showMemoMenu(memos.get(position));
+                if (selectMode) {
+                    toggleSelection(memos.get(position));
+                } else {
+                    showMemoMenu(memos.get(position));
+                }
             }
             return true;
         });
@@ -109,6 +132,9 @@ public class MainActivity extends Activity {
         btnPause.setOnClickListener(v ->
                 RecordService.sendAction(this, RecordService.ACTION_PAUSE_RESUME, false));
         btnBattery.setOnClickListener(v -> openBatterySettings());
+        btnSelectAll.setOnClickListener(v -> toggleSelectAll());
+        btnDeleteSelected.setOnClickListener(v -> confirmDeleteSelected());
+        btnCancelSelect.setOnClickListener(v -> exitSelectMode());
 
         pendingAutoRecord = getIntent() != null
                 && getIntent().getBooleanExtra(EXTRA_AUTO_RECORD_IF_NEEDED, false);
@@ -146,6 +172,15 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         stopPlayback();
         super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (selectMode) {
+            exitSelectMode();
+        } else {
+            super.onBackPressed();
+        }
     }
 
     private void updateBatteryBadge() {
@@ -210,8 +245,94 @@ public class MainActivity extends Activity {
     private void refreshMemos() {
         memos.clear();
         memos.addAll(MemoStorage.listMemos(this));
+        if (selectMode) {
+            Set<String> valid = new HashSet<>();
+            for (MemoItem m : memos) {
+                valid.add(m.file.getAbsolutePath());
+            }
+            selectedPaths.retainAll(valid);
+            if (memos.isEmpty()) {
+                exitSelectMode();
+                return;
+            }
+            updateSelectBar();
+        }
         tvEmpty.setVisibility(memos.isEmpty() ? View.VISIBLE : View.GONE);
         adapter.notifyDataSetChanged();
+    }
+
+    private void enterSelectMode(MemoItem initial) {
+        stopPlayback();
+        selectMode = true;
+        selectedPaths.clear();
+        if (initial != null) {
+            selectedPaths.add(initial.file.getAbsolutePath());
+        }
+        selectBar.setVisibility(View.VISIBLE);
+        updateSelectBar();
+        adapter.notifyDataSetChanged();
+    }
+
+    private void exitSelectMode() {
+        selectMode = false;
+        selectedPaths.clear();
+        selectBar.setVisibility(View.GONE);
+        adapter.notifyDataSetChanged();
+    }
+
+    private void toggleSelection(MemoItem memo) {
+        String path = memo.file.getAbsolutePath();
+        if (selectedPaths.contains(path)) {
+            selectedPaths.remove(path);
+        } else {
+            selectedPaths.add(path);
+        }
+        updateSelectBar();
+        adapter.notifyDataSetChanged();
+    }
+
+    private void toggleSelectAll() {
+        if (selectedPaths.size() == memos.size() && !memos.isEmpty()) {
+            selectedPaths.clear();
+        } else {
+            selectedPaths.clear();
+            for (MemoItem m : memos) {
+                selectedPaths.add(m.file.getAbsolutePath());
+            }
+        }
+        updateSelectBar();
+        adapter.notifyDataSetChanged();
+    }
+
+    private void updateSelectBar() {
+        int count = selectedPaths.size();
+        tvSelectCount.setText(count + " selected");
+        btnSelectAll.setText(count == memos.size() && count > 0 ? "None" : "All");
+        btnDeleteSelected.setAlpha(count > 0 ? 1f : 0.4f);
+    }
+
+    private void confirmDeleteSelected() {
+        int count = selectedPaths.size();
+        if (count == 0) {
+            return;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Delete " + count + (count == 1 ? " memo?" : " memos?"))
+                .setMessage("This removes the selected files from Documents/tiny-memo/.")
+                .setPositiveButton("Delete", (d, w) -> {
+                    for (MemoItem m : new ArrayList<>(memos)) {
+                        if (selectedPaths.contains(m.file.getAbsolutePath())) {
+                            if (m.file.getAbsolutePath().equals(playingPath)) {
+                                stopPlayback();
+                            }
+                            MemoStorage.deleteMemo(m);
+                        }
+                    }
+                    exitSelectMode();
+                    refreshMemos();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void togglePlay(MemoItem memo) {
@@ -265,15 +386,17 @@ public class MainActivity extends Activity {
     }
 
     private void showMemoMenu(MemoItem memo) {
-        String[] options = new String[]{"Rename", "Share (.m4a)", "Delete"};
+        String[] options = new String[]{"Select multiple", "Rename", "Share (.m4a)", "Delete"};
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(memo.name)
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) {
-                        promptRename(memo);
+                        enterSelectMode(memo);
                     } else if (which == 1) {
-                        shareMemo(memo);
+                        promptRename(memo);
                     } else if (which == 2) {
+                        shareMemo(memo);
+                    } else if (which == 3) {
                         confirmDelete(memo);
                     }
                 })
@@ -401,6 +524,20 @@ public class MainActivity extends Activity {
             ProgressBar progress = view.findViewById(R.id.playProgress);
 
             tvName.setText(memo.name);
+            boolean isSelected = selectMode && selectedPaths.contains(memo.file.getAbsolutePath());
+            view.setBackgroundResource(isSelected ? R.drawable.bg_card_selected : R.drawable.bg_card);
+
+            if (selectMode) {
+                tvMeta.setText(MemoStorage.formatDuration(memo.durationMs) + " · "
+                        + MemoStorage.formatSize(memo.sizeBytes));
+                progress.setVisibility(View.GONE);
+                tvPlay.setText(isSelected ? "✓" : "");
+                tvPlay.setTextColor(isSelected ? 0xFFE5484D : 0xFF8A8A8A);
+                tvPlay.setOnClickListener(v -> toggleSelection(memo));
+                return view;
+            }
+
+            tvPlay.setTextColor(0xFFF2F2F2);
             boolean isActive = memo.file.getAbsolutePath().equals(playingPath);
             boolean isPlaying = isActive && player != null && player.isPlaying();
 
