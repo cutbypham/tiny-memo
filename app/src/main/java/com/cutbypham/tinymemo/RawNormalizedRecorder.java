@@ -25,8 +25,15 @@ public final class RawNormalizedRecorder {
     private static final int AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT;
     private static final int BIT_RATE = 96000;
 
-    // ~+12 dB makeup gain (3.98x) with gentle soft-knee limiter above 0.78 FS
-    private static final float GAIN = 4.0f;
+    // Automatic adaptive gain bounds: 0 dB (1.0x) to ~+15 dB (5.6x), starting safe at +6 dB (2.0x)
+    private static final float MIN_GAIN = 1.0f;
+    private static final float MAX_GAIN = 5.6f;
+    private static final float START_GAIN = 2.0f;
+    private static final float TARGET_PEAK = 0.72f;
+    private static final float PROTECT_PEAK = 0.85f;
+    private static final float SPEECH_RMS_GATE = 0.015f;
+
+    private float currentGain = START_GAIN;
 
     private final File outputFile;
     private volatile boolean recording = false;
@@ -88,6 +95,7 @@ public final class RawNormalizedRecorder {
         trackIndex = -1;
         muxerStarted = false;
 
+        currentGain = START_GAIN;
         audioRecord.startRecording();
         recording = true;
         paused = false;
@@ -126,10 +134,35 @@ public final class RawNormalizedRecorder {
                     continue;
                 }
 
-                // Apply clean makeup gain + soft limiter and compute peak for live meter
+                // Measure raw chunk loudness before gain so leveler adapts to any phone's mic
+                float rawPeak = 0f;
+                double sumSq = 0.0;
+                for (int i = 0; i < read; i++) {
+                    float s = pcm[i] / 32768f;
+                    float abs = Math.abs(s);
+                    if (abs > rawPeak) {
+                        rawPeak = abs;
+                    }
+                    sumSq += s * s;
+                }
+                float rawRms = (float) Math.sqrt(sumSq / read);
+
+                // Fast pull-down if loud/hot mic; very slow lift only on real speech (never boosts hiss)
+                if (rawPeak > 0.001f) {
+                    float predictedPeak = rawPeak * currentGain;
+                    if (predictedPeak > PROTECT_PEAK) {
+                        float safeGain = clampGain(0.82f / rawPeak);
+                        currentGain += (safeGain - currentGain) * 0.35f;
+                    } else if (rawRms > SPEECH_RMS_GATE && predictedPeak < 0.48f) {
+                        float desired = clampGain(TARGET_PEAK / rawPeak);
+                        currentGain += (desired - currentGain) * 0.008f;
+                    }
+                }
+
+                // Apply adaptive gain + soft limiter and compute peak for live meter
                 float peak = 0f;
                 for (int i = 0; i < read; i++) {
-                    float s = (pcm[i] / 32768f) * GAIN;
+                    float s = (pcm[i] / 32768f) * currentGain;
                     float limited = softLimit(s);
                     float abs = Math.abs(limited);
                     if (abs > peak) {
@@ -171,8 +204,14 @@ public final class RawNormalizedRecorder {
         }
     }
 
+    private float clampGain(float g) {
+        if (g < MIN_GAIN) return MIN_GAIN;
+        if (g > MAX_GAIN) return MAX_GAIN;
+        return g;
+    }
+
     private float softLimit(float x) {
-        float threshold = 0.78f;
+        float threshold = 0.80f;
         float abs = Math.abs(x);
         if (abs <= threshold) {
             return x;
