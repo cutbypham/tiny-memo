@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">tiny-memo</string>
     <string name="shortcut_quick_record">Quick Record</string>
-    <string name="volume_key_service_desc">Double-press Volume Up to start or stop recording (does not read screen content).</string>
+    <string name="volume_key_service_desc">Hold Volume Up (0.5s) to start or stop recording without changing volume (does not read screen content).</string>
 </resources>

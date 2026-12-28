@@ -10,7 +10,7 @@ Ultra-tiny, pure OLED black Android voice memo recorder built for Syncthing & AI
 - **Syncthing-friendly storage:** Saves to `Documents/tiny-memo/` with `.nomedia`
 - **Atomic writes:** Records to `.tmp` and renames to `.m4a` on stop so Syncthing never grabs a partial file
 - **Quick triggers:**
-  - **Built-in Volume Up double-press** (opt-in `VolumeKeyService`, zero screen reading — enable in *Settings → Accessibility → Downloaded apps → tiny-memo*; leaves Volume Down untouched)
+  - **Built-in Volume Up long-press (0.5s)** (opt-in `VolumeKeyService`, zero volume bump, zero screen reading — enable in *Settings → Accessibility → Downloaded apps → tiny-memo*; short tap still raises volume, leaves Volume Down untouched)
   - `Quick Record` launcher shortcut / `QuickRecordActivity`
   - Quick Settings tile (`tiny-memo`)
   - Exported broadcast intent for Key Mapper / Tasker / ADB:
