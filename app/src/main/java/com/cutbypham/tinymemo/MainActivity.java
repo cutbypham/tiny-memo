@@ -31,7 +31,6 @@ public class MainActivity extends Activity {
     public static final String EXTRA_AUTO_RECORD_IF_NEEDED = "auto_record_if_needed";
     private static final int REQ_PERMISSIONS = 101;
 
-    private TextView btnSource;
     private TextView btnBattery;
     private View livePanel;
     private View recDot;
@@ -76,7 +75,6 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         TextView tvPath = findViewById(R.id.tvPath);
-        btnSource = findViewById(R.id.btnSource);
         btnBattery = findViewById(R.id.btnBattery);
         livePanel = findViewById(R.id.livePanel);
         recDot = findViewById(R.id.recDot);
@@ -110,9 +108,7 @@ public class MainActivity extends Activity {
         btnRecord.setOnClickListener(v -> onRecordTapped());
         btnPause.setOnClickListener(v ->
                 RecordService.sendAction(this, RecordService.ACTION_PAUSE_RESUME, false));
-        btnSource.setOnClickListener(v -> cycleAudioSource());
         btnBattery.setOnClickListener(v -> openBatterySettings());
-        updateSourceBadge();
 
         pendingAutoRecord = getIntent() != null
                 && getIntent().getBooleanExtra(EXTRA_AUTO_RECORD_IF_NEEDED, false);
@@ -150,30 +146,6 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         stopPlayback();
         super.onDestroy();
-    }
-
-    private void updateSourceBadge() {
-        int source = RecordService.getSelectedSource(this);
-        btnSource.setText(RecordService.sourceLabel(source));
-    }
-
-    private void cycleAudioSource() {
-        if (RecordService.getCurrentState() != RecordService.STATE_IDLE) {
-            Toast.makeText(this, "Stop recording to switch source", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        int cur = RecordService.getSelectedSource(this);
-        int next;
-        if (cur == RecordService.SOURCE_UNPROCESSED) {
-            next = RecordService.SOURCE_CAMCORDER;
-        } else if (cur == RecordService.SOURCE_CAMCORDER) {
-            next = RecordService.SOURCE_MIC;
-        } else {
-            next = RecordService.SOURCE_UNPROCESSED;
-        }
-        RecordService.setSelectedSource(this, next);
-        updateSourceBadge();
-        Toast.makeText(this, "Source: " + RecordService.sourceDisplayName(next), Toast.LENGTH_SHORT).show();
     }
 
     private void updateBatteryBadge() {

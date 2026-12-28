@@ -44,35 +44,7 @@ public class RecordService extends Service {
     private static final int NOTIFICATION_ID = 1001;
 
     public static int getSelectedSource(Context context) {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getInt(PREF_AUDIO_SOURCE, SOURCE_UNPROCESSED);
-    }
-
-    public static void setSelectedSource(Context context, int source) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putInt(PREF_AUDIO_SOURCE, source)
-                .apply();
-    }
-
-    public static String sourceLabel(int source) {
-        if (source == SOURCE_UNPROCESSED) {
-            return "RAW";
-        }
-        if (source == SOURCE_CAMCORDER) {
-            return "CAM";
-        }
-        return "MIC";
-    }
-
-    public static String sourceDisplayName(int source) {
-        if (source == SOURCE_UNPROCESSED) {
-            return "UNPROCESSED";
-        }
-        if (source == SOURCE_CAMCORDER) {
-            return "CAMCORDER";
-        }
-        return "MIC";
+        return SOURCE_UNPROCESSED;
     }
 
     public interface StateListener {
