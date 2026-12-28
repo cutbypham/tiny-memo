@@ -1,0 +1,13 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_record"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_quick_record"
+        android:shortcutLongLabel="@string/shortcut_quick_record">
+        <intent
+            android:action="com.cutbypham.tinymemo.ACTION_QUICK_RECORD"
+            android:targetPackage="com.cutbypham.tinymemo"
+            android:targetClass="com.cutbypham.tinymemo.QuickRecordActivity" />
+    </shortcut>
+</shortcuts>

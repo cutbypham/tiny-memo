@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">tiny-memo</string>
+    <string name="shortcut_quick_record">Quick Record</string>
+</resources>
