@@ -195,7 +195,7 @@ public class RecordService extends Service {
         boolean started = false;
         if (source == SOURCE_UNPROCESSED) {
             try {
-                RawNormalizedRecorder raw = new RawNormalizedRecorder(tmpFile);
+                RawNormalizedRecorder raw = new RawNormalizedRecorder(this, tmpFile);
                 raw.start();
                 rawRecorder = raw;
                 started = true;

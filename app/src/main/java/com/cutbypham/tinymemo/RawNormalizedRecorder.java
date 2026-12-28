@@ -1,6 +1,8 @@
 package com.cutbypham.tinymemo;
 
 import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaCodec;
@@ -25,24 +27,26 @@ public final class RawNormalizedRecorder {
     private static final int AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT;
     private static final int BIT_RATE = 192000;
 
-    // Auto-calibrate once during the first ~0.75s of speech, then lock gain for consistent volume.
-    // Measured vivo V2116 raw UNPROCESSED peaks around -37 dBFS (needs up to +32 dB).
+    private static final String PREFS_NAME = "tiny_memo_prefs";
+    private static final String PREF_CALIBRATED_GAIN = "calibrated_gain";
+
+    // Fixed gain per recording (ZERO bumps/dips/pumping mid-file).
+    // Measured speech level is saved on Stop to auto-calibrate the NEXT recording on any phone.
     private static final float MIN_GAIN = 1.0f;
-    private static final float MAX_GAIN = 40.0f;       // up to +32 dB for very quiet UNPROCESSED mics
-    private static final float START_GAIN = 16.0f;     // start at +24 dB so short clips are audible right away
-    private static final float TARGET_RMS = 0.16f;     // ~-16 dBFS natural speech target
-    private static final float SPEECH_RMS_GATE = 0.0008f; // ~-62 dBFS so quiet raw mics still trigger calibration
-    private static final int CALIBRATION_CHUNKS = 35;  // ~0.75s of speech at 21.3ms/chunk
+    private static final float MAX_GAIN = 40.0f;          // up to +32 dB for quiet UNPROCESSED mics
+    private static final float DEFAULT_GAIN = 24.0f;      // ~+27.6 dB starting point
+    private static final float TARGET_RMS = 0.16f;        // ~-16 dBFS speech target
+    private static final float SPEECH_RMS_GATE = 0.0008f; // ~-62 dBFS
 
-    private float currentGain = START_GAIN;
-    private int speechChunksSeen = 0;
-    private double calibrationRmsSum = 0.0;
-    private boolean gainLocked = false;
-
+    private final Context context;
     private final File outputFile;
     private volatile boolean recording = false;
     private volatile boolean paused = false;
     private volatile float latestAmplitude = 0f;
+
+    private float fixedGain = DEFAULT_GAIN;
+    private int speechChunksSeen = 0;
+    private double speechRmsSum = 0.0;
 
     private Thread workerThread;
     private AudioRecord audioRecord;
@@ -51,7 +55,8 @@ public final class RawNormalizedRecorder {
     private int trackIndex = -1;
     private boolean muxerStarted = false;
 
-    public RawNormalizedRecorder(File outputFile) {
+    public RawNormalizedRecorder(Context context, File outputFile) {
+        this.context = context.getApplicationContext();
         this.outputFile = outputFile;
     }
 
@@ -99,10 +104,10 @@ public final class RawNormalizedRecorder {
         trackIndex = -1;
         muxerStarted = false;
 
-        currentGain = START_GAIN;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        fixedGain = clampGain(prefs.getFloat(PREF_CALIBRATED_GAIN, DEFAULT_GAIN));
         speechChunksSeen = 0;
-        calibrationRmsSum = 0.0;
-        gainLocked = false;
+        speechRmsSum = 0.0;
         audioRecord.startRecording();
         recording = true;
         paused = false;
@@ -123,6 +128,22 @@ public final class RawNormalizedRecorder {
             workerThread = null;
         }
         releaseAll();
+        saveCalibratedGain();
+    }
+
+    private void saveCalibratedGain() {
+        // Need at least ~0.5s of speech to update the device calibration cleanly
+        if (speechChunksSeen < 25) {
+            return;
+        }
+        float avgRms = (float) (speechRmsSum / speechChunksSeen);
+        float measuredGain = clampGain(TARGET_RMS / Math.max(avgRms, 0.0005f));
+        // Blend smoothly with prior calibration so one unusually quiet/loud memo doesn't skew it
+        float blended = clampGain(fixedGain * 0.4f + measuredGain * 0.6f);
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putFloat(PREF_CALIBRATED_GAIN, blended)
+                .apply();
     }
 
     private void runLoop(int chunkShorts) {
@@ -141,29 +162,22 @@ public final class RawNormalizedRecorder {
                     continue;
                 }
 
-                // One-time auto-calibration on first ~1.5s of speech, then freeze (zero volume dips/pumping)
-                if (!gainLocked) {
-                    double sumSq = 0.0;
-                    for (int i = 0; i < read; i++) {
-                        float s = pcm[i] / 32768f;
-                        sumSq += s * s;
-                    }
-                    float rawRms = (float) Math.sqrt(sumSq / read);
-                    if (rawRms > SPEECH_RMS_GATE) {
-                        calibrationRmsSum += rawRms;
-                        speechChunksSeen++;
-                        if (speechChunksSeen >= CALIBRATION_CHUNKS) {
-                            float avgRms = (float) (calibrationRmsSum / speechChunksSeen);
-                            currentGain = clampGain(TARGET_RMS / Math.max(avgRms, 0.0005f));
-                            gainLocked = true;
-                        }
-                    }
+                // Measure speech level in background ONLY to calibrate future recordings (never jumps mid-file)
+                double sumSq = 0.0;
+                for (int i = 0; i < read; i++) {
+                    float s = pcm[i] / 32768f;
+                    sumSq += s * s;
+                }
+                float rawRms = (float) Math.sqrt(sumSq / read);
+                if (rawRms > SPEECH_RMS_GATE) {
+                    speechRmsSum += rawRms;
+                    speechChunksSeen++;
                 }
 
-                // Apply steady gain + soft limiter and compute peak for live meter
+                // Apply rock-steady fixedGain + soft limiter for entire recording
                 float peak = 0f;
                 for (int i = 0; i < read; i++) {
-                    float s = (pcm[i] / 32768f) * currentGain;
+                    float s = (pcm[i] / 32768f) * fixedGain;
                     float limited = softLimit(s);
                     float abs = Math.abs(limited);
                     if (abs > peak) {
