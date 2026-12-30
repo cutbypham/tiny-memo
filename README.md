@@ -2,6 +2,8 @@
 
 Ultra-tiny, pure OLED black Android voice memo recorder built for Syncthing & AI note workflows.
 
+> **36.66 KB.** Smaller than the audio file you just coughed into. #1 class offline voice memo recorder.
+
 <p align="center">
   <img src="assets/screenshot.jpg" alt="tiny-memo screenshot" width="280" />
 </p>
