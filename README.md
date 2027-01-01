@@ -11,7 +11,7 @@
   <img src="assets/screenshot.jpg" alt="tiny-memo screenshot" width="260" />
 </p>
 
-## Why tiny-memo? (`v0.2.4`)
+## Why tiny-memo? (`v0.2.5`)
 
 - **Zero external dependencies:** pure Java + Android framework APIs, R8 minified, pure `#000000` OLED black UI.
 - **Screen-off recording:** Microphone Foreground Service + `PARTIAL_WAKE_LOCK` + notification with Pause/Resume & Stop.
